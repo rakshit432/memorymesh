@@ -26,6 +26,12 @@ CREATE TABLE IF NOT EXISTS decisions (         -- audit log
   id SERIAL PRIMARY KEY, observation_id INT NOT NULL REFERENCES observations,
   memory_id INT NOT NULL REFERENCES memories, target_id INT REFERENCES memories,
   action TEXT NOT NULL, reason TEXT NOT NULL, new_belief REAL, old_belief REAL);
+-- Each visitor has a workspace. Edges, evidence and decisions belong to one through their rows.
+ALTER TABLE observations ADD COLUMN IF NOT EXISTS workspace TEXT NOT NULL DEFAULT 'local';
+ALTER TABLE memories ADD COLUMN IF NOT EXISTS workspace TEXT NOT NULL DEFAULT 'local';
+DROP INDEX IF EXISTS memories_slot;
+CREATE INDEX IF NOT EXISTS memories_workspace_slot ON memories (workspace, subject_key, attribute);
+CREATE INDEX IF NOT EXISTS observations_workspace ON observations (workspace);
 `;
 
 type Tx = Transaction | PGlite;
@@ -50,39 +56,65 @@ function toMemory(r: any): MemoryWithEvidence {
 export interface Incoming { text: string; source: string; trust: number; observedAt: number }
 export interface Outcome extends Verdict { memoryId: number; claim: Claim; alsoChanged: string[] }
 
+/** Keeps one visitor from filling the shared database. */
+export const MAX_MESSAGES = 200;
+
 export class MemoryStore {
-  private constructor(private db: PGlite) {}
+  private constructor(private db: PGlite, private workspace = "local") {}
+
+  /** The same database, limited to one visitor's data. */
+  forWorkspace(id: string) { return new MemoryStore(this.db, id); }
 
   static async open(dir?: string): Promise<MemoryStore> {
-    const db = dir ? new PGlite(dir) : new PGlite();
+    // A small page cache is plenty here, and keeps the process within a 512 MB host.
+    const startParams = [...PGlite.defaultStartParams, "-c", "shared_buffers=16MB"];
+    const db = new PGlite({ dataDir: dir, startParams });
     await db.exec(SCHEMA);
     return new MemoryStore(db);
   }
   close() { return this.db.close(); }
-  async reset() {
-    await this.db.exec("TRUNCATE decisions, edges, evidence, memories, observations RESTART IDENTITY");
+  reset() { return this.remove([this.workspace]); }
+
+  /** Delete workspaces with no new message since `before`. */
+  async prune(before: number) {
+    const r = await this.db.query<{ workspace: string }>(
+      `SELECT workspace FROM observations GROUP BY workspace HAVING MAX(recorded_at) < $1`, [before]);
+    if (r.rows.length) await this.remove(r.rows.map((x) => x.workspace));
+  }
+
+  private remove(workspaces: string[]) {
+    return this.db.transaction(async (tx) => {
+      const mine = `(SELECT id FROM memories WHERE workspace = ANY($1::text[]))`;
+      await tx.query(`DELETE FROM decisions WHERE memory_id IN ${mine}`, [workspaces]);
+      await tx.query(`DELETE FROM edges WHERE from_id IN ${mine}`, [workspaces]);
+      await tx.query(`DELETE FROM evidence WHERE memory_id IN ${mine}`, [workspaces]);
+      await tx.query(`DELETE FROM memories WHERE workspace = ANY($1::text[])`, [workspaces]);
+      await tx.query(`DELETE FROM observations WHERE workspace = ANY($1::text[])`, [workspaces]);
+    });
   }
 
   async memories(): Promise<MemoryWithEvidence[]> {
-    return (await this.db.query(`${MEMORY_SQL} GROUP BY m.id ORDER BY m.id`)).rows.map(toMemory);
+    return (await this.db.query(`${MEMORY_SQL} WHERE m.workspace = $1 GROUP BY m.id ORDER BY m.id`, [this.workspace])).rows.map(toMemory);
   }
 
   async snapshot() {
     const [memories, edges, decisions, observations] = await Promise.all([
       this.memories(),
-      this.db.query(`SELECT from_id AS "from", to_id AS "to", type FROM edges`),
+      this.db.query(`SELECT from_id AS "from", to_id AS "to", type FROM edges e JOIN memories m ON m.id = e.from_id WHERE m.workspace = $1`, [this.workspace]),
       this.db.query(`SELECT d.id, d.action, d.reason, d.memory_id AS "memoryId", d.target_id AS "targetId",
         d.new_belief AS "newBelief", d.old_belief AS "oldBelief", d.observation_id AS "observationId"
-        FROM decisions d ORDER BY d.id DESC`),
-      this.db.query(`SELECT id, source, trust, text, extractor, observed_at AS "observedAt" FROM observations ORDER BY id`),
+        FROM decisions d JOIN memories m ON m.id = d.memory_id WHERE m.workspace = $1 ORDER BY d.id DESC`, [this.workspace]),
+      this.db.query(`SELECT id, source, trust, text, extractor, observed_at AS "observedAt" FROM observations WHERE workspace = $1 ORDER BY id`, [this.workspace]),
     ]);
     return { memories, edges: edges.rows, decisions: decisions.rows, observations: observations.rows };
   }
 
   /** The write path. Everything for one message commits together or not at all. */
   async ingest(msg: Incoming): Promise<{ extractor: string; outcomes: Outcome[] }> {
+    const used = await this.db.query<{ n: number }>(`SELECT COUNT(*)::int AS n FROM observations WHERE workspace = $1`, [this.workspace]);
+    if (used.rows[0].n >= MAX_MESSAGES) throw new InputError(`This memory is full (${MAX_MESSAGES} messages). Clear it to continue.`);
     const known = (await this.db.query<{ k: string }>(
-      `SELECT DISTINCT subject || ' / ' || attribute AS k FROM memories LIMIT 200`)).rows.map((r) => r.k);
+      `SELECT DISTINCT subject || ' / ' || attribute AS k FROM memories WHERE workspace = $1 LIMIT 200`, [this.workspace])).rows.map((r) => r.k);
     const { claims, extractor } = await extract(msg.text, msg.observedAt, known);
     for (const c of claims)
       if (c.validTo !== null && c.validTo <= (c.validFrom ?? msg.observedAt))
@@ -91,8 +123,8 @@ export class MemoryStore {
 
     return this.db.transaction(async (tx) => {
       const obs = await tx.query<{ id: number }>(
-        `INSERT INTO observations (source, trust, text, extractor, observed_at, recorded_at) VALUES ($1,$2,$3,$4,$5,$6) RETURNING id`,
-        [msg.source, msg.trust, msg.text, extractor, msg.observedAt, Date.now()]);
+        `INSERT INTO observations (source, trust, text, extractor, observed_at, recorded_at, workspace) VALUES ($1,$2,$3,$4,$5,$6,$7) RETURNING id`,
+        [msg.source, msg.trust, msg.text, extractor, msg.observedAt, Date.now(), this.workspace]);
       const outcomes: Outcome[] = [];
       for (const claim of claims) outcomes.push(await this.apply(tx, claim, msg, obs.rows[0].id));
       return { extractor, outcomes };
@@ -100,7 +132,7 @@ export class MemoryStore {
   }
 
   private async slot(tx: Tx, subject: string, attribute: string) {
-    const r = await tx.query(`${MEMORY_SQL} WHERE m.subject_key = $1 AND m.attribute = $2 GROUP BY m.id ORDER BY m.id`, [norm(subject), norm(attribute)]);
+    const r = await tx.query(`${MEMORY_SQL} WHERE m.workspace = $3 AND m.subject_key = $1 AND m.attribute = $2 GROUP BY m.id ORDER BY m.id`, [norm(subject), norm(attribute), this.workspace]);
     return r.rows.map(toMemory);
   }
 
@@ -135,9 +167,9 @@ export class MemoryStore {
       const end = verdict.validTo === undefined ? claim.validTo : verdict.validTo;
       const status: Status = verdict.action === "REJECT" ? "rejected" : verdict.disputed ? "disputed" : "accepted";
       const r = await tx.query<{ id: number }>(
-        `INSERT INTO memories (subject, attribute, subject_key, value, context, valid_from, valid_to, status, multi_valued)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING id`,
-        [claim.subject, norm(claim.attribute), norm(claim.subject), claim.value, claim.context, start, end, status, claim.multiValued]);
+        `INSERT INTO memories (subject, attribute, subject_key, value, context, valid_from, valid_to, status, multi_valued, workspace)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) RETURNING id`,
+        [claim.subject, norm(claim.attribute), norm(claim.subject), claim.value, claim.context, start, end, status, claim.multiValued, this.workspace]);
       memoryId = r.rows[0].id;
       await support(memoryId);
       if (quarantined) {

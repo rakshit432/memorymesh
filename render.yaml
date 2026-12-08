@@ -1,0 +1,15 @@
+services:
+  - type: web
+    name: memorymesh
+    runtime: node
+    plan: free
+    region: singapore
+    # Creating the database needs more memory than the free plan has, so do it at build time.
+    buildCommand: npm ci && npm run setup
+    startCommand: npm start
+    healthCheckPath: /healthz
+    envVars:
+      - key: HOST
+        value: 0.0.0.0
+      - key: NODE_VERSION
+        value: 22.12.0

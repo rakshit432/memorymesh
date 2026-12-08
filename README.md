@@ -11,13 +11,17 @@ Needs Node 20.12 or newer. There is no database to install.
 ```bash
 npm install
 npm start        # http://localhost:3000
-npm test         # 10 tests
+npm test         # 11 tests
 npm run eval     # comparison with a "last write wins" memory
 ```
 
 To read free-form language, copy `.env.example` to `.env` and add a Gemini key. Without one, built-in patterns understand sentences like "Server A uses Python 3.10", "Priya is in Pune until 2026-12-20" and "Correction: the owner of Atlas is Sara".
 
 With a key set, message text is sent to Google's Gemini API.
+
+### Deploy
+
+`render.yaml` sets up a free Render web service. The free plan has no permanent disk, so stored memories are lost when the service restarts. No Gemini key is set, so the hosted version uses the built-in patterns.
 
 ## How it works
 
@@ -71,7 +75,8 @@ The LLM only turns language into structured claims. Plain code decides what to b
 - The half-lives and the 15-point margin are hand-chosen.
 - Questions are matched by words and a few synonyms, not embeddings.
 - PGlite runs Postgres inside one Node process. The SQL is standard Postgres, but moving to a shared server needs a different driver and locking per subject and attribute.
-- There is no login, so it listens on localhost only by default.
+- There are no accounts. A random cookie gives each browser its own memory, which is deleted about a day after its last message. A memory holds up to 200 messages.
+- It listens on localhost only by default. Set `HOST=0.0.0.0` to host it.
 
 ## Disclosure
 

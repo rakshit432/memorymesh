@@ -95,11 +95,29 @@ test("HTTP: valid, invalid and unreadable input", async () => {
   const server = createApp(store).listen(0);
   try {
     const base = `http://127.0.0.1:${(server.address() as any).port}`;
-    const post = (p: string, body: unknown) => fetch(base + p, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+    const cookie = (await fetch(base + "/api/state")).headers.get("set-cookie")!.split(";")[0];
+    const post = (p: string, body: unknown) => fetch(base + p, { method: "POST", headers: { "content-type": "application/json", cookie }, body: JSON.stringify(body) });
     assert.equal((await post("/api/messages", { text: "Server A uses Python 3.10", source: "Wiki", trust: 0.8, date: "2026-01-10" })).status, 201);
     assert.equal((await post("/api/messages", { text: "x", source: "Wiki", trust: 5 })).status, 400);
     assert.equal((await post("/api/messages", { text: "Priya is in Pune until 2025-01-01", source: "W", trust: 0.8, date: "2026-01-10" })).status, 400);
     assert.deepEqual((await (await post("/api/messages", { text: "hello there", source: "W", trust: 0.8 })).json()).outcomes, []);
-    assert.equal((await (await fetch(base + "/api/state")).json()).memories.length, 1);
+    assert.equal((await (await fetch(base + "/api/state", { headers: { cookie } })).json()).memories.length, 1);
+    assert.equal((await (await fetch(base + "/api/state")).json()).memories.length, 0, "another visitor sees nothing");
   } finally { server.close(); }
+});
+
+test("workspaces are separate, and old ones are removed", async () => {
+  const a = store.forWorkspace("a"), b = store.forWorkspace("b");
+  const say = (s: MemoryStore, text: string) => s.ingest({ text, source: "Ops", trust: 0.9, observedAt: NOW });
+  await say(a, "Server A uses Python 3.10");
+  assert.equal((await say(b, "Server A uses Python 3.12")).outcomes[0].action, "CREATE");
+  for (const s of [a, b]) {
+    const snap = await s.snapshot();
+    assert.deepEqual([snap.memories.length, snap.decisions.length, snap.observations.length], [1, 1, 1]);
+  }
+  await a.reset();
+  assert.equal((await a.memories()).length, 0);
+  assert.equal((await b.memories()).length, 1);
+  await store.prune(Date.now() + 1000);
+  assert.equal((await b.memories()).length, 0);
 });

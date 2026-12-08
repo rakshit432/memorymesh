@@ -8,7 +8,8 @@
     "node": ">=20.12"
   },
   "scripts": {
-    "start": "tsx src/server.ts",
+    "start": "node --max-old-space-size=128 --import tsx src/server.ts",
+    "setup": "tsx src/setup.ts",
     "dev": "tsx watch src/server.ts",
     "test": "tsx --test test/*.test.ts",
     "eval": "tsx eval/run.ts",

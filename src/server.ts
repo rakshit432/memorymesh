@@ -1,4 +1,5 @@
 import express, { type NextFunction, type Request, type Response } from "express";
+import { randomUUID } from "node:crypto";
 import { existsSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { DEMO } from "./demo.ts";
@@ -8,8 +9,23 @@ import { MemoryStore } from "./store.ts";
 
 if (existsSync(".env")) process.loadEnvFile(".env");
 
-export function createApp(store: MemoryStore) {
+const DAY = 86_400_000;
+
+export function createApp(root: MemoryStore) {
   const app = express();
+  app.set("trust proxy", 1); // hosts such as Render end HTTPS at a proxy
+  app.disable("x-powered-by");
+
+  // No accounts: a random cookie gives each browser its own memory.
+  const mine = (req: Request, res: Response) => {
+    let id = req.headers.cookie?.match(/(?:^|;\s*)mm=([0-9a-f-]{36})(?:;|$)/)?.[1];
+    if (!id) {
+      id = randomUUID();
+      res.cookie("mm", id, { httpOnly: true, sameSite: "lax", secure: req.secure, maxAge: DAY });
+    }
+    return root.forWorkspace(id);
+  };
+  app.get("/healthz", (_req, res) => { res.send("ok"); });
   app.use(express.json({ limit: "20kb" }));
   app.use(express.static(fileURLToPath(new URL("../public", import.meta.url))));
 
@@ -18,8 +34,8 @@ export function createApp(store: MemoryStore) {
     return v.trim();
   };
 
-  app.get("/api/state", async (_req, res) => {
-    res.json({ ...(await store.snapshot()), extractor: process.env.GEMINI_API_KEY ? "Gemini" : "Built-in rules", demo: DEMO });
+  app.get("/api/state", async (req, res) => {
+    res.json({ ...(await mine(req, res).snapshot()), extractor: process.env.GEMINI_API_KEY ? "Gemini" : "Built-in rules", demo: DEMO });
   });
 
   app.post("/api/messages", async (req, res) => {
@@ -28,15 +44,15 @@ export function createApp(store: MemoryStore) {
     if (!(trust > 0 && trust <= 1)) throw new InputError("trust must be between 0 and 1.");
     const observedAt = b.date ? Date.parse(`${b.date}T00:00:00Z`) : Date.now();
     if (Number.isNaN(observedAt)) throw new InputError("date must look like 2026-12-08.");
-    res.status(201).json(await store.ingest({ text: text(b.text, "text", 1000), source: text(b.source, "source", 80), trust, observedAt }));
+    res.status(201).json(await mine(req, res).ingest({ text: text(b.text, "text", 1000), source: text(b.source, "source", 80), trust, observedAt }));
   });
 
   app.post("/api/ask", async (req, res) => {
-    res.json(ask(text(req.body?.question, "question", 300), await store.memories(), Date.now()));
+    res.json(ask(text(req.body?.question, "question", 300), await mine(req, res).memories(), Date.now()));
   });
 
-  app.post("/api/reset", async (_req, res) => {
-    await store.reset();
+  app.post("/api/reset", async (req, res) => {
+    await mine(req, res).reset();
     res.status(204).end();
   });
 
@@ -50,6 +66,9 @@ export function createApp(store: MemoryStore) {
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const store = await MemoryStore.open(process.env.DATA_DIR || "./data");
+  const prune = () => store.prune(Date.now() - DAY).catch((e) => console.error("Clean-up failed:", e));
+  await prune();
+  setInterval(prune, 3_600_000).unref();
   const port = Number(process.env.PORT) || 3000;
   const host = process.env.HOST || "127.0.0.1";
   const server = createApp(store).listen(port, host, () => console.log(`MemoryMesh is running at http://localhost:${port}`));
