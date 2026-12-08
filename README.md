@@ -4,6 +4,10 @@ Long-term memory for AI agents that notices when facts conflict. Built for SNH'2
 
 Most agent memories store everything and retrieve whatever looks similar. MemoryMesh decides what each new message does to what it already knows: **replace**, **modify**, **coexist** or **reject**. It keeps the history, the sources and the reason.
 
+**Live demo:** https://memorymesh-n3fu.onrender.com (free hosting, so the first load can take a minute; then press **Play all**)
+
+**Video:** https://youtu.be/Ujan4AxiQho
+
 ## Run it
 
 Needs Node 20.12 or newer. There is no database to install.
