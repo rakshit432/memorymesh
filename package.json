@@ -1,0 +1,27 @@
+{
+  "name": "memorymesh",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Conflict-aware long-term memory for AI agents (SNH-AI-03)",
+  "engines": {
+    "node": ">=20.12"
+  },
+  "scripts": {
+    "start": "tsx src/server.ts",
+    "dev": "tsx watch src/server.ts",
+    "test": "tsx --test test/*.test.ts",
+    "eval": "tsx eval/run.ts",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@electric-sql/pglite": "^0.6.2",
+    "express": "^5.3.0",
+    "tsx": "^4.23.15"
+  },
+  "devDependencies": {
+    "@types/express": "^5.0.6",
+    "@types/node": "^26.6.11",
+    "typescript": "^7.0.2"
+  }
+}

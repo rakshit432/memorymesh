@@ -1,0 +1,79 @@
+:root {
+  --bg: #eef1f4; --panel: #fff; --ink: #17212e; --soft: #556273; --line: #d3dae2;
+  --accepted: #14655f; --accepted-bg: #d3ebe6; --past: #66717f; --past-bg: #e3e8ed;
+  --disputed: #855200; --disputed-bg: #fbe6bd; --rejected: #a3303a; --rejected-bg: #fbe3e3; --review: #6a3fa8;
+  --mono: ui-monospace, "SF Mono", "Cascadia Mono", Consolas, monospace;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 16px/1.5 system-ui, "Segoe UI", Roboto, sans-serif; }
+header { display: flex; align-items: center; gap: 16px; padding: 14px 24px; background: var(--ink); color: #fff; }
+h1 { font-size: 20px; margin: 0; letter-spacing: -.01em; }
+header p { margin: 0 auto 0 0; color: #b9c5d3; font-size: 14px; }
+h2 { font-size: 17px; margin: 0 0 10px; }
+main { display: grid; grid-template-columns: minmax(0, 1fr) 380px; gap: 16px; padding: 16px 24px 40px; max-width: 1500px; margin: auto; }
+section { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 16px; min-width: 0; }
+.col { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+
+label { display: block; font-size: 14px; color: var(--soft); margin-bottom: 3px; }
+input, textarea, button { font: inherit; }
+input:not([type=range]), textarea { width: 100%; padding: 8px 10px; border: 1px solid #98a5b4; border-radius: 6px; background: #fff; color: var(--ink); }
+textarea { resize: vertical; display: block; }
+input[type=range] { width: 100%; accent-color: var(--accepted); height: 36px; }
+button { padding: 8px 14px; border: 1px solid var(--accepted); border-radius: 6px; background: var(--accepted); color: #fff; font-weight: 600; cursor: pointer; white-space: nowrap; }
+button:hover { filter: brightness(1.12); } button:disabled { opacity: .5; cursor: default; }
+button.second { background: #fff; color: var(--accepted); }
+button.quiet { background: none; border-color: #66778b; color: #fff; font-weight: 400; }
+:focus-visible { outline: 3px solid #4c8dff; outline-offset: 2px; }
+#ask-form { display: flex; gap: 8px; }
+#samples { display: flex; flex-wrap: wrap; gap: 4px 16px; margin-top: 10px; }
+#samples button { background: none; border: 0; padding: 3px 0; color: var(--accepted); font-weight: 400; font-size: 14px; text-decoration: underline; text-underline-offset: 3px; white-space: normal; text-align: left; }
+#answer:not(:empty) { margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--line); }
+#answer .said { font-size: 22px; line-height: 1.3; font-weight: 600; margin: 0 0 6px; overflow-wrap: anywhere; }
+#answer p, #detail p { margin: 4px 0; }
+.warn { color: var(--disputed); }
+.cite { font-size: 14px; color: var(--soft); }
+.row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 12px; margin-top: 10px; }
+.row > :nth-child(3):not(button) { grid-column: 1 / -1; }
+.actions { display: flex; flex-wrap: wrap; }
+#next, #notice { font-size: 14px; color: var(--soft); margin: 10px 0 0; } #notice:empty, #next:empty { display: none; }
+#notice.bad { color: var(--rejected); }
+
+.head { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 20px; }
+#legend { list-style: none; display: flex; flex-wrap: wrap; gap: 4px 14px; margin: 0 0 10px; padding: 0; font-size: 13px; color: var(--soft); }
+#legend li::before { content: ""; display: inline-block; width: 14px; height: 10px; margin-right: 5px; border: 1.5px solid; border-radius: 2px; }
+#legend .accepted::before { background: var(--accepted-bg); border-color: var(--accepted); }
+#legend .past::before { background: var(--past-bg); border-color: var(--past); }
+#legend .disputed::before { background: var(--disputed-bg); border-color: var(--disputed); }
+#legend .rejected::before { background: var(--rejected-bg); border-color: var(--rejected); border-style: dashed; }
+#legend .review::before { border-color: var(--review); border-width: 3px; }
+#graph { overflow-x: auto; }
+#graph svg { display: block; min-width: 760px; width: 100%; }
+#graph text { font-size: 13px; fill: var(--ink); }
+#graph .tick { fill: var(--soft); font-size: 12px; } #graph .grid { stroke: var(--line); }
+#graph .lane { font-weight: 600; } #graph .attr { fill: var(--soft); }
+.node { cursor: pointer; } .node rect { stroke-width: 1.5; } .node text { font-family: var(--mono); }
+.node.accepted rect { fill: var(--accepted-bg); stroke: var(--accepted); }
+.node.past rect { fill: var(--past-bg); stroke: var(--past); }
+.node.disputed rect { fill: var(--disputed-bg); stroke: var(--disputed); }
+.node.rejected rect { fill: var(--rejected-bg); stroke: var(--rejected); stroke-dasharray: 4 3; }
+.node.review rect { stroke: var(--review); stroke-width: 3; }
+.node.on rect { stroke-width: 3.5; } .node.used:not(.review) rect { stroke: var(--ink); stroke-width: 3.5; } .node.used text { font-weight: 700; }
+.edge { fill: none; stroke: #8795a5; stroke-width: 1.4; } .edge.depends_on { stroke: var(--review); stroke-width: 2; }
+.edge.contradicts { stroke: var(--rejected); stroke-dasharray: 4 3; }
+#detail:not(:empty) { border-top: 1px solid var(--line); margin-top: 12px; padding-top: 12px; }
+#detail h3 { font-size: 16px; margin: 0 0 4px; overflow-wrap: anywhere; } #detail ul { margin: 6px 0 0; padding-left: 20px; font-size: 15px; }
+.empty { color: var(--soft); padding: 24px 0; margin: 0; }
+
+#log { list-style: none; margin: 0; padding: 0; max-height: 640px; overflow-y: auto; }
+#log li { padding: 10px 0; border-top: 1px solid var(--line); font-size: 14px; } #log li:first-child { border-top: 0; padding-top: 0; }
+#log p { margin: 3px 0 0; overflow-wrap: anywhere; } #log .msg { font-size: 15px; }
+#log .who { color: var(--soft); }
+.act { font-weight: 700; font-size: 13px; margin-right: 6px; }
+.act.CREATE, .act.REINFORCE { color: var(--accepted); } .act.REPLACE, .act.MODIFY { color: #1d559c; }
+.act.COEXIST { color: var(--disputed); } .act.REJECT { color: var(--rejected); }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+@media (max-width: 900px) {
+  main { display: flex; flex-direction: column; padding: 12px; } .col { display: contents; }
+  .tell { order: 1; } .ask { order: 2; } .graph { order: 3; } .log { order: 4; } header p { display: none; } h1 { margin-right: auto; }
+  header { padding: 12px; gap: 10px; } #log { max-height: none; }
+}

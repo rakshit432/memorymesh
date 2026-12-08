@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>MemoryMesh</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header>
+    <h1>MemoryMesh</h1>
+    <p id="extractor"></p>
+    <button id="reset" class="quiet">Clear memory</button>
+  </header>
+
+  <main>
+    <div class="col">
+    <section class="ask" aria-labelledby="ask-h">
+      <h2 id="ask-h">Ask</h2>
+      <form id="ask-form">
+        <label class="sr" for="question">Question</label>
+        <input id="question" maxlength="300" required placeholder="What Python version did Server A use in March 2026?">
+        <button>Ask</button>
+      </form>
+      <div id="samples"></div>
+      <div id="answer" aria-live="polite"></div>
+    </section>
+
+    <section class="graph" aria-labelledby="graph-h">
+      <div class="head">
+        <h2 id="graph-h">Memory graph</h2>
+        <ul id="legend">
+          <li class="accepted">Believed</li><li class="past">History</li><li class="disputed">Disputed</li>
+          <li class="rejected">Rejected or withdrawn</li><li class="review">Needs review</li>
+        </ul>
+      </div>
+      <div id="graph" tabindex="0" role="region" aria-label="Memory graph, scrollable"></div>
+      <div id="detail" aria-live="polite"></div>
+    </section>
+    </div>
+    <div class="col">
+    <section class="tell" aria-labelledby="tell-h">
+      <h2 id="tell-h">Tell</h2>
+      <form id="tell-form">
+        <label for="text">Message</label>
+        <textarea id="text" rows="2" maxlength="1000" required placeholder="Server A migrated to Python 3.12"></textarea>
+        <div class="row">
+          <div><label for="source">Source</label><input id="source" maxlength="80" required value="Ops team"></div>
+          <div><label for="date">Said on</label><input id="date" type="date" required></div>
+          <div><label for="trust">Source trust <output id="trust-out">80%</output></label><input id="trust" type="range" min="10" max="95" step="5" value="80"></div>
+        </div>
+        <div class="row actions">
+          <button>Remember this</button>
+          <button type="button" id="step" class="second">Play next demo message</button>
+          <button type="button" id="play" class="second">Play all</button>
+        </div>
+      </form>
+      <p id="next"></p>
+      <p id="notice" role="status"></p>
+    </section>
+
+    <section class="log" aria-labelledby="log-h">
+      <h2 id="log-h">Decisions</h2>
+      <ol id="log"></ol>
+    </section>
+    </div>
+  </main>
+  <script type="module" src="app.js"></script>
+</body>
+</html>
